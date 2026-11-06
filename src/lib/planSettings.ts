@@ -1,0 +1,60 @@
+export interface PlanSettings {
+  monthlyPrice: number;
+  dailyFileQuota: number;
+  subtitle: string;
+}
+
+const STORAGE_KEY = 'docuplus_plan_settings';
+const DEFAULT_SETTINGS: PlanSettings = {
+  monthlyPrice: 549,
+  dailyFileQuota: 50,
+  subtitle: 'High-speed Gemini OCR & drafting for Indian advocates',
+};
+
+export const DEFAULT_PLAN_SETTINGS = DEFAULT_SETTINGS;
+
+export function getPlanSettings(): PlanSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<PlanSettings>;
+    return {
+      monthlyPrice: typeof parsed.monthlyPrice === 'number' ? parsed.monthlyPrice : DEFAULT_SETTINGS.monthlyPrice,
+      dailyFileQuota: typeof parsed.dailyFileQuota === 'number' ? parsed.dailyFileQuota : DEFAULT_SETTINGS.dailyFileQuota,
+      subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : DEFAULT_SETTINGS.subtitle,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function savePlanSettings(settings: PlanSettings): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    window.dispatchEvent(new CustomEvent('docuplus-plan-settings-changed'));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_placeholder';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+export function loadRazorpay(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Failed to load Razorpay checkout'));
+    document.head.appendChild(script);
+  });
+}
