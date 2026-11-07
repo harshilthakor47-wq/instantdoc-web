@@ -1,7 +1,15 @@
 import { useState, useMemo, useCallback } from 'react';
 import { Search, FileText, Clock, ArrowRight, X, Scale, Gavel, ScrollText, Building2 } from 'lucide-react';
 import { TEMPLATES, CATEGORY_FILTERS, type LegalTemplate, type TemplateCategory } from '@/lib/templates';
+import { UserProfile } from '@/lib/supabase';
 import DraftWorkspace from '@/components/DraftWorkspace';
+
+interface TemplatesPageProps {
+  profile: UserProfile | null;
+  canProcess: boolean;
+  guardMessage: string | null;
+  onCreditUsed: () => void;
+}
 
 const CATEGORY_ICONS: Record<TemplateCategory, typeof Scale> = {
   court: Gavel,
@@ -17,7 +25,7 @@ const CATEGORY_BADGE: Record<TemplateCategory, string> = {
   property: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
 };
 
-export default function TemplatesPage() {
+export default function TemplatesPage({ profile, canProcess, guardMessage, onCreditUsed }: TemplatesPageProps) {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<TemplateCategory | 'all'>('all');
   const [selectedTemplate, setSelectedTemplate] = useState<LegalTemplate | null>(null);
@@ -166,7 +174,7 @@ export default function TemplatesPage() {
 
       {/* Draft workspace modal */}
       {selectedTemplate && (
-        <DraftWorkspace template={selectedTemplate} onClose={handleCloseWorkspace} />
+        <DraftWorkspace template={selectedTemplate} onClose={handleCloseWorkspace} profile={profile} canProcess={canProcess} guardMessage={guardMessage} onCreditUsed={onCreditUsed} />
       )}
     </div>
   );

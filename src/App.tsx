@@ -402,7 +402,7 @@ export default function App() {
       </div>
 
       {page === 'templates' ? (
-        <TemplatesPage />
+        <TemplatesPage profile={profile} onCreditUsed={refreshProfile} canProcess={canProcess()} guardMessage={guardMsg} />
       ) : (
         <main className="dp-slide-up mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {guardMsg && !isAdminUser && (

@@ -10,18 +10,24 @@ import {
   Check,
   Languages,
   Sparkles,
+  AlertCircle,
 } from 'lucide-react';
-import { Document, Packer, Paragraph, TextRun, AlignmentType } from 'docx';
+import { Document, Packer, Paragraph, TextRun, AlignmentType, HeadingLevel } from 'docx';
 import type { LegalTemplate } from '@/lib/templates';
 import { generateLegalDraft, autoFillFields } from '@/lib/legalDraft';
 import { useProcessingLock } from '@/lib/processingLock';
+import { UserProfile, decrementUserCredit } from '@/lib/supabase';
 
 interface DraftWorkspaceProps {
   template: LegalTemplate;
   onClose: () => void;
+  profile: UserProfile | null;
+  canProcess: boolean;
+  guardMessage: string | null;
+  onCreditUsed: () => void;
 }
 
-export default function DraftWorkspace({ template, onClose }: DraftWorkspaceProps) {
+export default function DraftWorkspace({ template, onClose, profile, canProcess, guardMessage, onCreditUsed }: DraftWorkspaceProps) {
   const { state: lockState, tryStart, stop } = useProcessingLock();
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [roughNotes, setRoughNotes] = useState('');
@@ -65,6 +71,10 @@ export default function DraftWorkspace({ template, onClose }: DraftWorkspaceProp
   };
 
   const handleGenerate = async () => {
+    if (!canProcess) {
+      setError(guardMessage || 'Please log in to generate drafts.');
+      return;
+    }
     if (!tryStart(`Draft: ${template.title}`, 'templates')) return;
     setGenerating(true);
     setError(null);
@@ -72,6 +82,12 @@ export default function DraftWorkspace({ template, onClose }: DraftWorkspaceProp
     try {
       const result = await generateLegalDraft(template, fieldValues, language);
       setDraft(result);
+      if (profile && profile.role !== 'ADMIN') {
+        const newCredits = await decrementUserCredit();
+        if (newCredits !== null) {
+          onCreditUsed();
+        }
+      }
       showToast('Legal draft generated');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate draft');
@@ -251,9 +267,16 @@ export default function DraftWorkspace({ template, onClose }: DraftWorkspaceProp
             </div>
           )}
 
+          {guardMessage && !canProcess && (
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{guardMessage}</span>
+            </div>
+          )}
+
           <button
             onClick={handleGenerate}
-            disabled={generating || lockState.isProcessing}
+            disabled={generating || lockState.isProcessing || !canProcess}
             className="dp-shimmer-btn mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-slate-900 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100 dark:bg-slate-700 dark:hover:bg-slate-600"
           >
             {generating ? (
@@ -345,9 +368,9 @@ export default function DraftWorkspace({ template, onClose }: DraftWorkspaceProp
                 <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
               </div>
             ) : draft ? (
-              <div className="mx-auto max-w-2xl rounded-lg bg-white p-8 shadow-lg sm:p-12">
+              <div className="mx-auto max-w-2xl rounded-lg bg-white p-8 shadow-lg dark:bg-slate-900 sm:p-12">
                 <pre
-                  className="font-gujarati whitespace-pre-wrap text-sm leading-relaxed text-slate-900"
+                  className="font-gujarati whitespace-pre-wrap text-sm leading-relaxed text-slate-900 dark:text-slate-100"
                   style={{ fontFamily: "'Times New Roman', serif" }}
                   dir={language === 'gu' ? 'auto' : 'ltr'}
                 >
