@@ -152,7 +152,7 @@ export default function PricingModal({ isOpen, onClose, userPlan, paymentsEnable
                 <Gift className="h-3.5 w-3.5" /> 15-Day Free Beta
               </div>
               <p className="text-sm font-medium text-green-800 dark:text-green-200">
-                Payments are temporarily disabled. Enjoy full Plus access free during the beta period.
+                Payments are temporarily disabled. Enjoy free access during the beta period.
               </p>
             </div>
           )}
