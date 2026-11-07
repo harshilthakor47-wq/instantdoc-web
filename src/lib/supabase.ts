@@ -133,3 +133,45 @@ export async function adminSetSignupSetting(allow: boolean): Promise<boolean> {
     .eq('id', 1);
   return !error;
 }
+
+export interface AppPlatformSettings {
+  payments_enabled: boolean;
+  notice_text: string;
+  notice_active: boolean;
+}
+
+const DEFAULT_PLATFORM: AppPlatformSettings = {
+  payments_enabled: false,
+  notice_text: '',
+  notice_active: false,
+};
+
+export async function getPlatformSettings(): Promise<AppPlatformSettings> {
+  const { data } = await supabase
+    .from('app_settings')
+    .select('payments_enabled, notice_text, notice_active')
+    .eq('id', 1)
+    .maybeSingle();
+  if (!data) return DEFAULT_PLATFORM;
+  return {
+    payments_enabled: data.payments_enabled === true,
+    notice_text: typeof data.notice_text === 'string' ? data.notice_text : '',
+    notice_active: data.notice_active === true,
+  };
+}
+
+export async function adminSetPaymentsEnabled(enabled: boolean): Promise<boolean> {
+  const { error } = await supabase
+    .from('app_settings')
+    .update({ payments_enabled: enabled, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  return !error;
+}
+
+export async function adminSetNotice(text: string, active: boolean): Promise<boolean> {
+  const { error } = await supabase
+    .from('app_settings')
+    .update({ notice_text: text, notice_active: active, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  return !error;
+}

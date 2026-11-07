@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
-import { X, Sparkles, Check, Loader2, Zap, FileText, Crown, ShieldCheck } from 'lucide-react';
+import { X, Sparkles, Check, Loader2, Zap, FileText, Crown, ShieldCheck, Gift } from 'lucide-react';
 import { getPlanSettings, loadRazorpay, RAZORPAY_KEY_ID, type PlanSettings } from '@/lib/planSettings';
 
 interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
   userPlan: PlanSettings;
+  paymentsEnabled?: boolean;
 }
 
-export default function PricingModal({ isOpen, onClose, userPlan }: PricingModalProps) {
+export default function PricingModal({ isOpen, onClose, userPlan, paymentsEnabled = false }: PricingModalProps) {
   const [processing, setProcessing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -131,19 +132,30 @@ export default function PricingModal({ isOpen, onClose, userPlan }: PricingModal
 
         {/* CTA */}
         <div className="px-6 pb-6">
-          <button
-            onClick={handleSubscribe}
-            disabled={processing}
-            className="dp-shimmer-btn flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:scale-[1.02] hover:shadow-xl hover:shadow-indigo-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
-          >
-            {processing ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Opening payment...
-              </>
-            ) : (
-              'Subscribe Now'
-            )}
-          </button>
+          {paymentsEnabled ? (
+            <button
+              onClick={handleSubscribe}
+              disabled={processing}
+              className="dp-shimmer-btn flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:scale-[1.02] hover:shadow-xl hover:shadow-indigo-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
+            >
+              {processing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Opening payment...
+                </>
+              ) : (
+                'Subscribe Now'
+              )}
+            </button>
+          ) : (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-4 text-center dark:border-green-900/50 dark:bg-green-900/20">
+              <div className="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                <Gift className="h-3.5 w-3.5" /> 15-Day Free Beta
+              </div>
+              <p className="text-sm font-medium text-green-800 dark:text-green-200">
+                Payments are temporarily disabled. Enjoy full Plus access free during the beta period.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Toast */}

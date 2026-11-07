@@ -15,14 +15,20 @@ import {
   IndianRupee,
   Gauge,
   PencilLine,
+  Megaphone,
+  CreditCard as CardIcon,
 } from 'lucide-react';
 import {
   UserProfile,
   ProfileStatus,
+  AppPlatformSettings,
   adminListProfiles,
   adminUpdateProfile,
   adminSetSignupSetting,
+  adminSetPaymentsEnabled,
+  adminSetNotice,
   getSignupAllowed,
+  getPlatformSettings,
   creditsLabel,
 } from '@/lib/supabase';
 import { getPlanSettings, savePlanSettings, type PlanSettings } from '@/lib/planSettings';
@@ -47,13 +53,30 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   const [toggleBusy, setToggleBusy] = useState(false);
   const [planForm, setPlanForm] = useState<PlanSettings>(getPlanSettings);
   const [planSaved, setPlanSaved] = useState(false);
+  const [platform, setPlatform] = useState<AppPlatformSettings>({
+    payments_enabled: false,
+    notice_text: '',
+    notice_active: false,
+  });
+  const [noticeInput, setNoticeInput] = useState('');
+  const [noticeActive, setNoticeActive] = useState(false);
+  const [paymentsBusy, setPaymentsBusy] = useState(false);
+  const [noticeBusy, setNoticeBusy] = useState(false);
+  const [noticeSaved, setNoticeSaved] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, allowed] = await Promise.all([adminListProfiles(), getSignupAllowed()]);
+      const [list, allowed, plat] = await Promise.all([
+        adminListProfiles(),
+        getSignupAllowed(),
+        getPlatformSettings(),
+      ]);
       setProfiles(list);
       setSignupsAllowed(allowed);
+      setPlatform(plat);
+      setNoticeInput(plat.notice_text);
+      setNoticeActive(plat.notice_active);
     } catch {
       setProfiles([]);
     } finally {
@@ -102,6 +125,25 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     savePlanSettings(planForm);
     setPlanSaved(true);
     setTimeout(() => setPlanSaved(false), 2500);
+  };
+
+  const togglePayments = async () => {
+    setPaymentsBusy(true);
+    const next = !platform.payments_enabled;
+    const ok = await adminSetPaymentsEnabled(next);
+    if (ok) setPlatform((p) => ({ ...p, payments_enabled: next }));
+    setPaymentsBusy(false);
+  };
+
+  const handleSaveNotice = async () => {
+    setNoticeBusy(true);
+    const ok = await adminSetNotice(noticeInput.trim(), noticeActive);
+    if (ok) {
+      setPlatform((p) => ({ ...p, notice_text: noticeInput.trim(), notice_active: noticeActive }));
+      setNoticeSaved(true);
+      setTimeout(() => setNoticeSaved(false), 2500);
+    }
+    setNoticeBusy(false);
   };
 
   return (
@@ -184,6 +226,95 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                 <><Save className="h-4 w-4" /> Save Settings</>
               )}
             </button>
+          </div>
+        </div>
+
+        {/* Platform Controls */}
+        <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-blue-50/40 px-6 py-4 dark:border-slate-800 dark:from-slate-800/30 dark:to-slate-800/10">
+          <div className="mb-3 flex items-center gap-2">
+            <Shield className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+            <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Platform Controls</span>
+          </div>
+
+          {/* Payments toggle */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900/50">
+            <div className="flex items-center gap-2.5">
+              <CardIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <div>
+                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">Enable Razorpay Payments</div>
+                <div className="text-xs text-slate-400 dark:text-slate-500">
+                  {platform.payments_enabled ? 'Checkout is live — visitors can subscribe.' : 'Payments hidden — site shows a free beta badge.'}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={togglePayments}
+              disabled={paymentsBusy}
+              className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold transition-all disabled:opacity-60"
+            >
+              {paymentsBusy ? (
+                <Loader2 className="h-5 w-5 animate-spin text-slate-500 dark:text-slate-400" />
+              ) : platform.payments_enabled ? (
+                <ToggleRight className="h-7 w-7 text-green-500" />
+              ) : (
+                <ToggleLeft className="h-7 w-7 text-slate-400 dark:text-slate-600" />
+              )}
+              <span className={platform.payments_enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-500 dark:text-slate-500'}>
+                {platform.payments_enabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+          </div>
+
+          {/* Notice field */}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900/50">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Megaphone className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+                <div>
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">System Notice (Broadcast Banner)</div>
+                  <div className="text-xs text-slate-400 dark:text-slate-500">Shown as a dismissible banner across all pages when active.</div>
+                </div>
+              </div>
+              <button
+                onClick={() => setNoticeActive((v) => !v)}
+                className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold transition-all"
+              >
+                {noticeActive ? (
+                  <ToggleRight className="h-7 w-7 text-green-500" />
+                ) : (
+                  <ToggleLeft className="h-7 w-7 text-slate-400 dark:text-slate-600" />
+                )}
+                <span className={noticeActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500 dark:text-slate-500'}>
+                  {noticeActive ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+            <textarea
+              value={noticeInput}
+              onChange={(e) => setNoticeInput(e.target.value)}
+              rows={2}
+              placeholder="Enter the broadcast message visitors will see…"
+              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-all placeholder:text-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500"
+            />
+            <div className="mt-2 flex justify-end">
+              <button
+                onClick={handleSaveNotice}
+                disabled={noticeBusy}
+                className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  noticeSaved
+                    ? 'bg-green-500 text-white'
+                    : 'bg-amber-500 text-white shadow-sm hover:bg-amber-600 hover:shadow-md'
+                }`}
+              >
+                {noticeBusy ? (
+                  <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
+                ) : noticeSaved ? (
+                  <><CheckCircle2 className="h-4 w-4" /> Saved!</>
+                ) : (
+                  <><Save className="h-4 w-4" /> Save Notice</>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LogOut, ChevronDown, User, Scale, Shield, AlertCircle, LandPlot, FileText, Sparkles } from 'lucide-react';
+import { LogOut, ChevronDown, User, Scale, Shield, AlertCircle, LandPlot, FileText, Sparkles, Megaphone, X } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   supabase,
@@ -7,6 +7,8 @@ import {
   fetchUserProfile,
   isAdminEmail,
   creditsLabel,
+  getPlatformSettings,
+  AppPlatformSettings,
 } from '@/lib/supabase';
 import { handleError } from '@/utils/errorHandler';
 import AuthModal from '@/components/AuthModal';
@@ -43,6 +45,40 @@ export default function App() {
   const [planSettings, setPlanSettings] = useState<PlanSettings>(getPlanSettings);
   const { state: processingState } = useProcessingLock();
   const profileRef = useRef<HTMLDivElement>(null);
+  const [platform, setPlatform] = useState<AppPlatformSettings>({
+    payments_enabled: false,
+    notice_text: '',
+    notice_active: false,
+  });
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getPlatformSettings().then((s) => {
+      if (active) setPlatform(s);
+    });
+    const channel = supabase
+      .channel('app_settings_changes')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'app_settings' },
+        (payload) => {
+          if (!active) return;
+          const n = payload.new as Partial<AppPlatformSettings>;
+          setPlatform((prev) => ({
+            payments_enabled: n.payments_enabled ?? prev.payments_enabled,
+            notice_text: n.notice_text ?? prev.notice_text,
+            notice_active: n.notice_active ?? prev.notice_active,
+          }));
+          setNoticeDismissed(false);
+        }
+      )
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -136,6 +172,7 @@ export default function App() {
   };
 
   const guardMsg = guardMessage();
+  const showNotice = platform.notice_active && platform.notice_text.trim().length > 0 && !noticeDismissed;
 
   if (!authReady) {
     return (
@@ -148,6 +185,21 @@ export default function App() {
   if (!user) {
     return (
       <>
+        {showNotice && (
+          <div className="sticky top-0 z-50 flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2.5 dark:border-amber-700 dark:bg-amber-950/80">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+              <Megaphone className="h-3 w-3" /> System Notice
+            </span>
+            <p className="flex-1 truncate text-sm font-medium text-amber-900 dark:text-amber-100">{platform.notice_text}</p>
+            <button
+              onClick={() => setNoticeDismissed(true)}
+              className="shrink-0 rounded-md p-1 text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/60"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-slate-50 to-blue-50/30 px-4 dark:bg-gradient-to-br dark:from-slate-950 dark:to-slate-900">
           <div className="absolute top-4 right-4 z-20">
             <ThemeToggle theme={theme} setTheme={setTheme} />
@@ -190,6 +242,21 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      {showNotice && (
+        <div className="sticky top-0 z-50 flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2.5 dark:border-amber-700 dark:bg-amber-950/80">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+            <Megaphone className="h-3 w-3" /> System Notice
+          </span>
+          <p className="flex-1 truncate text-sm font-medium text-amber-900 dark:text-amber-100">{platform.notice_text}</p>
+          <button
+            onClick={() => setNoticeDismissed(true)}
+            className="shrink-0 rounded-md p-1 text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/60"
+            aria-label="Dismiss notice"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/80 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           {/* Left: Brand */}
@@ -354,7 +421,7 @@ export default function App() {
       )}
 
       {isAdminUser && <AdminDashboard isOpen={adminOpen} onClose={() => setAdminOpen(false)} />}
-      <PricingModal isOpen={pricingOpen} onClose={() => setPricingOpen(false)} userPlan={planSettings} />
+      <PricingModal isOpen={pricingOpen} onClose={() => setPricingOpen(false)} userPlan={planSettings} paymentsEnabled={platform.payments_enabled} />
       <LegalFooter onOpenPrivacy={() => setLegalModal('privacy')} onOpenTerms={() => setLegalModal('terms')} />
       {legalModal && (
         <LegalModal type={legalModal} onClose={() => setLegalModal(null)} />
