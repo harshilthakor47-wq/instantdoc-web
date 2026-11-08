@@ -8,7 +8,7 @@ export default function LegalFooter({ onOpenPrivacy, onOpenTerms }: LegalFooterP
     <footer className="mt-8 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-center sm:flex-row sm:px-6 sm:text-left lg:px-8">
         <p className="text-xs text-slate-500 dark:text-slate-500">
-          &copy; 2026 DocuPlus by InstantDoc &mdash; instantdoc.in
+          &copy; 2026 DocuPlus by InstantDoc &mdash; instantdoc.in (Beta)
         </p>
         <div className="flex items-center gap-4">
           <button
