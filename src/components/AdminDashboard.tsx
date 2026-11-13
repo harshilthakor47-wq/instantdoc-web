@@ -22,14 +22,20 @@ import {
   UserProfile,
   ProfileStatus,
   AppPlatformSettings,
+  TrialSettings,
   adminListProfiles,
   adminUpdateProfile,
+  adminSetProfileCredits,
   adminSetSignupSetting,
   adminSetPaymentsEnabled,
   adminSetNotice,
+  adminSetTrialSettings,
   getSignupAllowed,
   getPlatformSettings,
+  getTrialSettings,
   creditsLabel,
+  creditsDisplay,
+  isCreditsExpired,
 } from '@/lib/supabase';
 import { getPlanSettings, savePlanSettings, type PlanSettings } from '@/lib/planSettings';
 
@@ -63,20 +69,32 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   const [paymentsBusy, setPaymentsBusy] = useState(false);
   const [noticeBusy, setNoticeBusy] = useState(false);
   const [noticeSaved, setNoticeSaved] = useState(false);
+  const [trial, setTrial] = useState<TrialSettings>({ defaultTrialCredits: 150, validityDays: 15 });
+  const [trialSaved, setTrialSaved] = useState(false);
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [manualCredits, setManualCredits] = useState<Record<string, string>>({});
+  const [manualDays, setManualDays] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, allowed, plat] = await Promise.all([
+      const [list, allowed, plat, tr] = await Promise.all([
         adminListProfiles(),
         getSignupAllowed(),
         getPlatformSettings(),
+        getTrialSettings(),
       ]);
       setProfiles(list);
       setSignupsAllowed(allowed);
       setPlatform(plat);
       setNoticeInput(plat.notice_text);
       setNoticeActive(plat.notice_active);
+      setTrial(tr);
+      setPlanForm((p) => ({
+        ...p,
+        defaultTrialCredits: tr.defaultTrialCredits,
+        validityDays: tr.validityDays,
+      }));
     } catch {
       setProfiles([]);
     } finally {
@@ -110,7 +128,32 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   };
 
   const resetUsage = async (profile: UserProfile) => {
-    await update(profile, profile.status, 10);
+    await update(profile, profile.status, planForm.defaultTrialCredits || 150);
+  };
+
+  const setProfileCredits = async (profile: UserProfile, credits: number, days: number) => {
+    setBusyId(profile.id);
+    const ok = await adminSetProfileCredits(profile.id, credits, days);
+    if (ok) {
+      const exp = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      setProfiles((prev) =>
+        prev.map((p) =>
+          p.id === profile.id
+            ? { ...p, credits_remaining: credits, credits_expires_at: credits >= 9999 ? null : exp }
+            : p
+        )
+      );
+    }
+    setBusyId(null);
+  };
+
+  const handleManualSet = async (profile: UserProfile) => {
+    const creditsStr = manualCredits[profile.id] || '';
+    const daysStr = manualDays[profile.id] || '15';
+    const credits = parseInt(creditsStr, 10);
+    const days = parseInt(daysStr, 10);
+    if (isNaN(credits) || credits < 0) return;
+    await setProfileCredits(profile, credits, isNaN(days) || days < 0 ? 15 : days);
   };
 
   const toggleSignups = async () => {
@@ -121,8 +164,12 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     setToggleBusy(false);
   };
 
-  const handleSavePlan = () => {
+  const handleSavePlan = async () => {
     savePlanSettings(planForm);
+    setTrialBusy(true);
+    await adminSetTrialSettings(planForm.defaultTrialCredits, planForm.validityDays);
+    setTrial({ defaultTrialCredits: planForm.defaultTrialCredits, validityDays: planForm.validityDays });
+    setTrialBusy(false);
     setPlanSaved(true);
     setTimeout(() => setPlanSaved(false), 2500);
   };
@@ -174,7 +221,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
             <CreditCard className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
             <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Subscription & Quota Settings</span>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <IndianRupee className="h-3 w-3" /> Monthly Price (INR)
@@ -200,6 +247,30 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
               />
             </div>
             <div>
+              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <CreditCard className="h-3 w-3" /> Default Trial Credits
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={planForm.defaultTrialCredits}
+                onChange={(e) => setPlanForm((p) => ({ ...p, defaultTrialCredits: Math.max(0, Number(e.target.value) || 0) }))}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              />
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <RefreshCw className="h-3 w-3" /> Validity Days
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={planForm.validityDays}
+                onChange={(e) => setPlanForm((p) => ({ ...p, validityDays: Math.max(1, Number(e.target.value) || 1) }))}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4">
               <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <PencilLine className="h-3 w-3" /> Plan Subtitle
               </label>
@@ -385,7 +456,11 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                       <StatusBadge status={p.status} />
                     </td>
                     <td className="px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      {creditsLabel(p.credits_remaining)}
+                      {isCreditsExpired(p.credits_expires_at) ? (
+                        <span className="text-red-600 dark:text-red-400">{creditsDisplay(p.credits_remaining, p.credits_expires_at)}</span>
+                      ) : (
+                        creditsDisplay(p.credits_remaining, p.credits_expires_at)
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{p.role}</td>
                     <td className="px-4 py-3">
@@ -427,7 +502,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                               {CREDIT_OPTIONS.map((opt) => (
                                 <button
                                   key={opt.value}
-                                  onClick={() => update(p, p.status, opt.value)}
+                                  onClick={() => setProfileCredits(p, opt.value, planForm.validityDays || 15)}
                                   className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-all ${
                                     p.credits_remaining === opt.value
                                       ? 'bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100'
@@ -438,10 +513,36 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                                 </button>
                               ))}
                             </div>
+                            {/* Manual credits + days inputs */}
+                            <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1 dark:bg-slate-800">
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="Credits"
+                                value={manualCredits[p.id] || ''}
+                                onChange={(e) => setManualCredits((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                className="w-[60px] rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="Days"
+                                value={manualDays[p.id] ?? '15'}
+                                onChange={(e) => setManualDays((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                className="w-[50px] rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200"
+                              />
+                              <button
+                                onClick={() => handleManualSet(p)}
+                                disabled={!manualCredits[p.id]}
+                                className="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                              >
+                                Set
+                              </button>
+                            </div>
                             <button
                               onClick={() => resetUsage(p)}
                               className="flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-400 dark:hover:bg-amber-900/40"
-                              title="Reset credits to 10"
+                              title={`Reset credits to ${planForm.defaultTrialCredits || 150}`}
                             >
                               <RefreshCw className="h-3 w-3" />
                               Reset Usage

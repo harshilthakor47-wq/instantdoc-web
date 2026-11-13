@@ -69,6 +69,7 @@ export interface UserProfile {
   role: UserRole;
   status: ProfileStatus;
   credits_remaining: number;
+  credits_expires_at: string | null;
   created_at: string;
 }
 
@@ -78,6 +79,56 @@ export function isAdminEmail(email?: string | null): boolean {
 
 export function creditsLabel(credits: number): string {
   return credits >= 9999 ? 'Unlimited' : String(credits);
+}
+
+export function isCreditsExpired(expiresAt: string | null): boolean {
+  if (!expiresAt) return false;
+  return new Date(expiresAt).getTime() < Date.now();
+}
+
+export function daysUntilExpiry(expiresAt: string | null): number | null {
+  if (!expiresAt) return null;
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (ms <= 0) return 0;
+  return Math.ceil(ms / (1000 * 60 * 60 * 24));
+}
+
+export function creditsDisplay(credits: number, expiresAt: string | null): string {
+  if (credits >= 9999) return 'Unlimited';
+  const days = daysUntilExpiry(expiresAt);
+  if (days === 0) return `${credits} (Expired)`;
+  if (days !== null) return `${credits} (${days}d left)`;
+  return String(credits);
+}
+
+export interface TrialSettings {
+  defaultTrialCredits: number;
+  validityDays: number;
+}
+
+export async function getTrialSettings(): Promise<TrialSettings> {
+  const { data } = await supabase
+    .from('app_settings')
+    .select('default_trial_credits, validity_days')
+    .eq('id', 1)
+    .maybeSingle();
+  if (!data) return { defaultTrialCredits: 150, validityDays: 15 };
+  return {
+    defaultTrialCredits: typeof data.default_trial_credits === 'number' ? data.default_trial_credits : 150,
+    validityDays: typeof data.validity_days === 'number' ? data.validity_days : 15,
+  };
+}
+
+export async function adminSetTrialSettings(credits: number, days: number): Promise<boolean> {
+  const { error } = await supabase
+    .from('app_settings')
+    .update({
+      default_trial_credits: Math.max(0, Math.floor(credits)),
+      validity_days: Math.max(1, Math.floor(days)),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', 1);
+  return !error;
 }
 
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
@@ -119,10 +170,24 @@ export async function adminUpdateProfile(
   status: ProfileStatus,
   credits: number
 ): Promise<boolean> {
-  const { error } = await supabase
-    .from('profiles')
-    .update({ status, credits_remaining: credits })
-    .eq('id', id);
+  const { error } = await supabase.rpc('admin_update_profile', {
+    p_id: id,
+    p_status: status,
+    p_credits: credits,
+  });
+  return !error;
+}
+
+export async function adminSetProfileCredits(
+  id: string,
+  credits: number,
+  days: number
+): Promise<boolean> {
+  const { error } = await supabase.rpc('admin_set_profile_credits', {
+    p_id: id,
+    p_credits: Math.max(0, Math.floor(credits)),
+    p_days: Math.max(0, Math.floor(days)),
+  });
   return !error;
 }
 

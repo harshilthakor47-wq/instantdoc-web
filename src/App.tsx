@@ -7,6 +7,7 @@ import {
   fetchUserProfile,
   isAdminEmail,
   creditsLabel,
+  isCreditsExpired,
   getPlatformSettings,
   AppPlatformSettings,
 } from '@/lib/supabase';
@@ -132,6 +133,7 @@ export default function App() {
     if (!p) return false;
     if (p.status === 'PENDING' || p.status === 'BLOCKED') return false;
     if (p.credits_remaining <= 0) return false;
+    if (isCreditsExpired(p.credits_expires_at)) return false;
     return true;
   };
 
@@ -143,6 +145,7 @@ export default function App() {
     if (profile.status === 'PENDING') return 'Account pending admin approval.';
     if (profile.status === 'BLOCKED') return 'Your account has been blocked. Please contact harshilzala47@gmail.com.';
     if (profile.credits_remaining <= 0) return '0 credits remaining. Contact harshilzala47@gmail.com for access.';
+    if (isCreditsExpired(profile.credits_expires_at)) return 'Your trial credits have expired. Contact harshilzala47@gmail.com to renew.';
     return null;
   };
 

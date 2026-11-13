@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Mail, Lock, Loader2, AlertCircle, X, CheckCircle2 } from 'lucide-react';
 import { DocuPulseIcon } from '@/components/DocuPulseLogo';
-import { supabase, getSignupAllowed } from '@/lib/supabase';
+import { supabase, getSignupAllowed, getTrialSettings } from '@/lib/supabase';
 import { getErrorMessage } from '@/utils/errorHandler';
 
 const GOOGLE_CLIENT_ID = '863338258435-vijptbpb2a0pp6u12uvgnh5n4eei58o6.apps.googleusercontent.com';
@@ -157,12 +157,15 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose }: Au
         }
         if (signUpData?.user) {
           const isAdminEmail = email.toLowerCase() === 'harshilzala47@gmail.com';
+          const trial = await getTrialSettings();
+          const expiryDate = new Date(Date.now() + trial.validityDays * 24 * 60 * 60 * 1000).toISOString();
           await supabase.from('profiles').upsert({
             id: signUpData.user.id,
             email,
             role: isAdminEmail ? 'ADMIN' : 'USER',
             status: 'ACTIVE',
-            credits_remaining: isAdminEmail ? 9999 : 10,
+            credits_remaining: isAdminEmail ? 9999 : trial.defaultTrialCredits,
+            credits_expires_at: isAdminEmail ? null : expiryDate,
           }, { onConflict: 'id' });
         }
         setInfo('Account created. It is now awaiting approval by the admin.');

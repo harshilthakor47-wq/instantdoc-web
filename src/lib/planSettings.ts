@@ -2,6 +2,8 @@ export interface PlanSettings {
   monthlyPrice: number;
   dailyFileQuota: number;
   subtitle: string;
+  defaultTrialCredits: number;
+  validityDays: number;
 }
 
 const STORAGE_KEY = 'docuplus_plan_settings';
@@ -9,6 +11,8 @@ const DEFAULT_SETTINGS: PlanSettings = {
   monthlyPrice: 549,
   dailyFileQuota: 50,
   subtitle: 'High-speed Gemini OCR & drafting for Indian advocates',
+  defaultTrialCredits: 150,
+  validityDays: 15,
 };
 
 export const DEFAULT_PLAN_SETTINGS = DEFAULT_SETTINGS;
@@ -22,6 +26,8 @@ export function getPlanSettings(): PlanSettings {
       monthlyPrice: typeof parsed.monthlyPrice === 'number' ? parsed.monthlyPrice : DEFAULT_SETTINGS.monthlyPrice,
       dailyFileQuota: typeof parsed.dailyFileQuota === 'number' ? parsed.dailyFileQuota : DEFAULT_SETTINGS.dailyFileQuota,
       subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : DEFAULT_SETTINGS.subtitle,
+      defaultTrialCredits: typeof parsed.defaultTrialCredits === 'number' ? parsed.defaultTrialCredits : DEFAULT_SETTINGS.defaultTrialCredits,
+      validityDays: typeof parsed.validityDays === 'number' ? parsed.validityDays : DEFAULT_SETTINGS.validityDays,
     };
   } catch {
     return DEFAULT_SETTINGS;
