@@ -143,8 +143,29 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 
 export async function decrementUserCredit(): Promise<number | null> {
   const { data, error } = await supabase.rpc('decrement_credit');
-  if (error || data === null || data === undefined) return null;
-  return data as number;
+  if (!error && data !== null && data !== undefined) {
+    return data as number;
+  }
+  const { data: authData } = await supabase.auth.getUser();
+  const user = authData?.user;
+  if (!user) return null;
+
+  const { data: prof } = await supabase
+    .from('profiles')
+    .select('credits_remaining')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!prof || prof.credits_remaining <= 0) return null;
+  const nextCredits = prof.credits_remaining - 1;
+
+  const { error: updErr } = await supabase
+    .from('profiles')
+    .update({ credits_remaining: nextCredits })
+    .eq('id', user.id);
+
+  if (updErr) return null;
+  return nextCredits;
 }
 
 export async function getSignupAllowed(): Promise<boolean> {
