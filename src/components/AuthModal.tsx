@@ -69,7 +69,19 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose }: Au
           throw tokenError;
         }
         if (data?.user) {
-          setInfo(`Welcome, ${data.user.email ?? 'there'}!`);
+          const userEmail = data.user.email ?? '';
+          const isAdmin = userEmail.toLowerCase() === 'harshilzala47@gmail.com';
+          const trial = await getTrialSettings();
+          const expiryDate = new Date(Date.now() + trial.validityDays * 24 * 60 * 60 * 1000).toISOString();
+          await supabase.from('profiles').upsert({
+            id: data.user.id,
+            email: userEmail,
+            role: isAdmin ? 'ADMIN' : 'USER',
+            status: 'ACTIVE',
+            credits_remaining: isAdmin ? 9999 : trial.defaultTrialCredits,
+            credits_expires_at: isAdmin ? null : expiryDate,
+          }, { onConflict: 'id' });
+          setInfo(`Welcome, ${userEmail || 'there'}!`);
           setTimeout(() => {
             onCloseRef.current?.();
           }, 600);
