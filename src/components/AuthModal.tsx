@@ -336,7 +336,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose }: Au
             type="button"
             disabled={loading}
             onClick={async () => {
-              await supabase.auth.signInAnonymously();
+             await ensureGuestSession();
             }}
             className="mt-3 flex w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
           >
