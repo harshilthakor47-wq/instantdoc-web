@@ -266,6 +266,19 @@ export async function ensureGuestSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (session) return session;
 
+  // 1. Check if this IP already has a permanent one-time Guest ID
+  const { data: existingGuest } = await supabase.rpc('get_existing_guest_login');
+  if (existingGuest?.email && existingGuest?.password) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: existingGuest.email,
+      password: existingGuest.password,
+    });
+    if (!error && data?.session) {
+      return data.session;
+    }
+  }
+
+  // 2. Otherwise create their one-time Guest ID
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
     return data.session;
