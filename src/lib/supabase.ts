@@ -266,19 +266,25 @@ export async function ensureGuestSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (session) return session;
 
-  // 1. Check if this IP already has a permanent one-time Guest ID
-  const { data: existingGuest } = await supabase.rpc('get_existing_guest_login');
-  if (existingGuest?.email && existingGuest?.password) {
+  // 1. Check IP status: existing guest, already upgraded to Google, or brand new
+  const { data: ipStatus } = await supabase.rpc('get_existing_guest_login');
+
+  if (ipStatus?.status === 'upgraded') {
+    // Block creating a second guest account on an IP already linked to Google
+    return null;
+  }
+
+  if (ipStatus?.status === 'guest' && ipStatus?.email && ipStatus?.password) {
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: existingGuest.email,
-      password: existingGuest.password,
+      email: ipStatus.email,
+      password: ipStatus.password,
     });
     if (!error && data?.session) {
       return data.session;
     }
   }
 
-  // 2. Otherwise create their one-time Guest ID and lock it to their real IP
+  // 2. Brand new IP: create their one-time Guest ID and lock it to their IP
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
     await supabase.rpc('register_guest_ip', { p_user_id: data.session.user.id });
