@@ -266,14 +266,8 @@ export async function ensureGuestSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (session) return session;
 
-  // Device lock so clearing session never grants a second free account
-  if (localStorage.getItem('docuplus_guest_started') === 'true') {
-    return null;
-  }
-
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
-    localStorage.setItem('docuplus_guest_started', 'true');
     return data.session;
   }
   return null;
