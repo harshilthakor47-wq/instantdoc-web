@@ -237,10 +237,11 @@ export default function App() {
               >
                 Sign up
               </button>
-             <button
+           <button
                 type="button"
                 onClick={async () => {
-                  await ensureGuestSession();
+                  const session = await ensureGuestSession();
+                  if (!session) openAuth('login');
                 }}
                 className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50/80 px-6 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-200 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
               >
