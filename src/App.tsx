@@ -11,6 +11,7 @@ import {
   getPlatformSettings,
   AppPlatformSettings,
   ensureGuestSession,
+  linkOrSignInWithGoogle,
 } from '@/lib/supabase';
 import { handleError } from '@/utils/errorHandler';
 import AuthModal from '@/components/AuthModal';
@@ -236,6 +237,15 @@ export default function App() {
               >
                 Sign up
               </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signInAnonymously();
+                }}
+                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50/80 px-6 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-200 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Continue as Guest
+              </button>
             </div>
           </div>
         </div>
@@ -371,6 +381,17 @@ export default function App() {
                   >
                     <Sparkles className="h-4 w-4" /> Upgrade to Plus
                   </button>
+                  {user?.is_anonymous && (
+                          <button
+                            onClick={async () => {
+                              setProfileOpen(false);
+                              await linkOrSignInWithGoogle();
+                            }}
+                            className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20"
+                          >
+                            <User className="h-4 w-4" /> Continue with Google
+                          </button>
+                        )}
                   <button onClick={handleLogout} className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-900/20">
                     <LogOut className="h-4 w-4" /> Log out
                   </button>
