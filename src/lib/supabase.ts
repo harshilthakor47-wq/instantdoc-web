@@ -278,9 +278,10 @@ export async function ensureGuestSession() {
     }
   }
 
-  // 2. Otherwise create their one-time Guest ID
+  // 2. Otherwise create their one-time Guest ID and lock it to their real IP
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
+    await supabase.rpc('register_guest_ip', { p_user_id: data.session.user.id });
     return data.session;
   }
   return null;
