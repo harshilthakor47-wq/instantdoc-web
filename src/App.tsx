@@ -10,6 +10,7 @@ import {
   isCreditsExpired,
   getPlatformSettings,
   AppPlatformSettings,
+  ensureGuestSession,
 } from '@/lib/supabase';
 import { handleError } from '@/utils/errorHandler';
 import AuthModal from '@/components/AuthModal';
@@ -82,8 +83,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
+    ensureGuestSession().then((session) => {
+      setUser(session?.user ?? null);
       setAuthReady(true);
     });
 
