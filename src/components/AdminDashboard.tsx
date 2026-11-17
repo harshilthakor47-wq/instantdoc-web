@@ -192,8 +192,8 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     }
     setNoticeBusy(false);
   };
-  const [isScrolling, setIsScrolling] = React.useState(false);
-  const scrollTimerRef = React.useRef<number | null>(null);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef<number | null>(null);
 
   const handleModalScroll = () => {
     setIsScrolling(true);
@@ -202,7 +202,6 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
       setIsScrolling(false);
     }, 800);
   };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm dark:bg-black/70">
       <div
