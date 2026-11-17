@@ -262,15 +262,34 @@ export async function adminSetNotice(text: string, active: boolean): Promise<boo
   return !error;
 }
 
+function getOrCreateGuestDeviceId(): string {
+  const KEY = 'dp_guest_device_id';
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!id) {
+      id = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 export async function ensureGuestSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (session) return session;
 
-  // 1. Check IP status: existing guest, already upgraded to Google, or brand new
-  const { data: ipStatus } = await supabase.rpc('get_existing_guest_login');
+  const deviceId = getOrCreateGuestDeviceId();
+
+  // 1. Check Device ID + IP status: existing guest, already upgraded to Google, or brand new
+  const { data: ipStatus } = await supabase.rpc('get_existing_guest_login', {
+    p_device_id: deviceId || null,
+  });
 
   if (ipStatus?.status === 'upgraded') {
-    // Block creating a second guest account on an IP already linked to Google
     return null;
   }
 
@@ -284,10 +303,13 @@ export async function ensureGuestSession() {
     }
   }
 
-  // 2. Brand new IP: create their one-time Guest ID and lock it to their IP
+  // 2. Brand new device & IP: create one-time Guest ID and lock both Device ID and IP
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
-    await supabase.rpc('register_guest_ip', { p_user_id: data.session.user.id });
+    await supabase.rpc('register_guest_ip', {
+      p_user_id: data.session.user.id,
+      p_device_id: deviceId || null,
+    });
     return data.session;
   }
   return null;
