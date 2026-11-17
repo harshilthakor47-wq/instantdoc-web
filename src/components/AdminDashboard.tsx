@@ -52,6 +52,16 @@ const CREDIT_OPTIONS: { label: string; value: number }[] = [
 ];
 
 export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps) {
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  const handleModalScroll = () => {
+    setIsScrolling(true);
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      setIsScrolling(false);
+    }, 800);
+  };
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [signupsAllowed, setSignupsAllowed] = useState(true);
@@ -194,13 +204,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   };
  
 
-  const handleModalScroll = () => {
-    setIsScrolling(true);
-    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-    scrollTimerRef.current = window.setTimeout(() => {
-      setIsScrolling(false);
-    }, 800);
-  };
+ 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm dark:bg-black/70">
       <div
