@@ -192,8 +192,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     }
     setNoticeBusy(false);
   };
-  const [isScrolling, setIsScrolling] = useState(false);
-  const scrollTimerRef = useRef<number | null>(null);
+ 
 
   const handleModalScroll = () => {
     setIsScrolling(true);
