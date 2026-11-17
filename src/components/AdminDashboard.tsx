@@ -192,10 +192,27 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     }
     setNoticeBusy(false);
   };
+  const [isScrolling, setIsScrolling] = React.useState(false);
+  const scrollTimerRef = React.useRef<number | null>(null);
+
+  const handleModalScroll = () => {
+    setIsScrolling(true);
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      setIsScrolling(false);
+    }, 800);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm dark:bg-black/70">
-      <div className="max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-slate-900/80 dark:backdrop-blur-md dark:border dark:border-slate-800/80 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/50 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/60 dark:active:[&::-webkit-scrollbar-thumb]:bg-white/80">
+      <div
+  onScroll={handleModalScroll}
+  className={`max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-slate-900/80 dark:backdrop-blur-md dark:border dark:border-slate-800/80 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:transition-colors ${
+    isScrolling
+      ? '[&::-webkit-scrollbar-thumb]:bg-slate-400/60 dark:[&::-webkit-scrollbar-thumb]:bg-white/70'
+      : '[&::-webkit-scrollbar-thumb]:bg-transparent'
+  }`}
+>
         {/* Header */}
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-4 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex items-center gap-3">
