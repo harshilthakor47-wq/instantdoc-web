@@ -189,14 +189,17 @@ export default function App() {
     }
   };
 
- const handleLogout = async () => {
+const handleLogout = async () => {
     setProfileOpen(false);
     setProfile(null);
     setUser(null);
     try {
       await supabase.auth.signOut({ scope: 'local' });
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))
+        .forEach((k) => localStorage.removeItem(k));
     } catch {
-      // ignore network errors on sign out
+      // ignore sign-out errors
     }
   };
   const openAuth = (m: 'login' | 'signup') => {
