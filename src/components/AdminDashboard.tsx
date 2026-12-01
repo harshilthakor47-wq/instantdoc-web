@@ -172,14 +172,13 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   };
 
   const handleSavePlan = async () => {
-    savePlanSettings(planForm);
-    setTrialBusy(true);
-    await adminSetTrialSettings(planForm.defaultTrialCredits, planForm.validityDays);
-    setTrial({ defaultTrialCredits: planForm.defaultTrialCredits, validityDays: planForm.validityDays });
-    setTrialBusy(false);
-    setPlanSaved(true);
-    setTimeout(() => setPlanSaved(false), 2500);
-  };
+  setTrialBusy(true);
+  await savePlanSettingsToDB(planForm);
+  setTrial({ defaultTrialCredits: planForm.defaultTrialCredits, validityDays: planForm.validityDays });
+  setTrialBusy(false);
+  setPlanSaved(true);
+  setTimeout(() => setPlanSaved(false), 2500);
+};
 
   const togglePayments = async () => {
     setPaymentsBusy(true);
