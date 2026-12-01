@@ -332,8 +332,19 @@ function getOrCreateGuestDeviceId(): string {
 }
 
 export async function ensureGuestSession(forceNew = false) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) return session;
+  if (forceNew) {
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+  } else {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) return session;
+  }
 
   const deviceId = getOrCreateGuestDeviceId();
 
