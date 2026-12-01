@@ -62,14 +62,19 @@ export const ADMIN_EMAIL = 'harshilzala47@gmail.com';
 
 export type UserRole = 'ADMIN' | 'USER';
 export type ProfileStatus = 'ACTIVE' | 'PENDING' | 'BLOCKED';
+export type PlanTier = 'FREE' | 'PAID';
 
 export interface UserProfile {
   id: string;
   email: string;
   role: UserRole;
   status: ProfileStatus;
+  plan_tier?: PlanTier;
   credits_remaining: number;
   credits_expires_at: string | null;
+  daily_limit?: number | null;
+  daily_used?: number | null;
+  daily_reset_date?: string | null;
   created_at: string;
 }
 
@@ -99,6 +104,36 @@ export function creditsDisplay(credits: number, expiresAt: string | null): strin
   if (days === 0) return `${credits} (Expired)`;
   if (days !== null) return `${credits} (${days}d left)`;
   return String(credits);
+}
+
+export function getTodayISTDate(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+export function getEffectiveDailyUsed(profile?: UserProfile | null): number {
+  if (!profile) return 0;
+  const today = getTodayISTDate();
+  if (!profile.daily_reset_date || profile.daily_reset_date < today) return 0;
+  return Math.max(0, profile.daily_used ?? 0);
+}
+
+export function isDailyLimitReached(profile?: UserProfile | null): boolean {
+  if (!profile) return false;
+  const limit = profile.daily_limit ?? 0;
+  if (limit <= 0) return false; // 0 = no daily limit
+  return getEffectiveDailyUsed(profile) >= limit;
+}
+
+export function dailyUsageDisplay(profile?: UserProfile | null): string {
+  if (!profile) return '';
+  const limit = profile.daily_limit ?? 0;
+  if (limit <= 0) return 'No daily limit';
+  return `${getEffectiveDailyUsed(profile)}/${limit} today`;
 }
 
 export interface TrialSettings {
@@ -146,22 +181,35 @@ export async function decrementUserCredit(): Promise<number | null> {
   if (!error && data !== null && data !== undefined) {
     return data as number;
   }
+  if (error?.message?.includes('DAILY_LIMIT_REACHED') || error?.message?.includes('CREDITS_EXPIRED')) {
+    return null;
+  }
+
   const { data: authData } = await supabase.auth.getUser();
   const user = authData?.user;
   if (!user) return null;
 
   const { data: prof } = await supabase
     .from('profiles')
-    .select('credits_remaining')
+    .select('credits_remaining, daily_limit, daily_used, daily_reset_date')
     .eq('id', user.id)
     .maybeSingle();
 
   if (!prof || prof.credits_remaining <= 0) return null;
-  const nextCredits = prof.credits_remaining - 1;
+  const today = getTodayISTDate();
+  const usedToday = !prof.daily_reset_date || prof.daily_reset_date < today ? 0 : (prof.daily_used ?? 0);
+  const dailyCap = prof.daily_limit ?? 0;
+  if (dailyCap > 0 && usedToday >= dailyCap) return null;
+
+  const nextCredits = prof.credits_remaining >= 9999 ? 9999 : prof.credits_remaining - 1;
 
   const { error: updErr } = await supabase
     .from('profiles')
-    .update({ credits_remaining: nextCredits })
+    .update({
+      credits_remaining: nextCredits,
+      daily_used: usedToday + 1,
+      daily_reset_date: today,
+    })
     .eq('id', user.id);
 
   if (updErr) return null;
@@ -202,14 +250,24 @@ export async function adminUpdateProfile(
 export async function adminSetProfileCredits(
   id: string,
   credits: number,
-  days: number
+  days: number,
+  planTier?: PlanTier,
+  dailyLimit?: number
 ): Promise<boolean> {
   const { error } = await supabase.rpc('admin_set_profile_credits', {
     p_id: id,
     p_credits: Math.max(0, Math.floor(credits)),
     p_days: Math.max(0, Math.floor(days)),
   });
-  return !error;
+  if (error) return false;
+
+  if (planTier !== undefined || dailyLimit !== undefined) {
+    const patch: Record<string, unknown> = {};
+    if (planTier !== undefined) patch.plan_tier = planTier;
+    if (dailyLimit !== undefined) patch.daily_limit = Math.max(0, Math.floor(dailyLimit));
+    await supabase.from('profiles').update(patch).eq('id', id);
+  }
+  return true;
 }
 
 export async function adminSetSignupSetting(allow: boolean): Promise<boolean> {
@@ -284,7 +342,6 @@ export async function ensureGuestSession() {
 
   const deviceId = getOrCreateGuestDeviceId();
 
-  // 1. Check Device ID + IP status: existing guest, already upgraded to Google, or brand new
   const { data: ipStatus } = await supabase.rpc('get_existing_guest_login', {
     p_device_id: deviceId || null,
   });
@@ -303,7 +360,6 @@ export async function ensureGuestSession() {
     }
   }
 
-  // 2. Brand new device & IP: create one-time Guest ID and lock both Device ID and IP
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
     await supabase.rpc('register_guest_ip', {
