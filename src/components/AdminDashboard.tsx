@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback , useRef} from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Shield,
   X,
@@ -17,27 +17,32 @@ import {
   PencilLine,
   Megaphone,
   CreditCard as CardIcon,
+  Crown,
+  Gift,
 } from 'lucide-react';
 import {
   UserProfile,
   ProfileStatus,
+  PlanTier,
   AppPlatformSettings,
-  TrialSettings,
   adminListProfiles,
   adminUpdateProfile,
   adminSetProfileCredits,
   adminSetSignupSetting,
   adminSetPaymentsEnabled,
   adminSetNotice,
-  adminSetTrialSettings,
   getSignupAllowed,
   getPlatformSettings,
-  getTrialSettings,
-  creditsLabel,
   creditsDisplay,
+  dailyUsageDisplay,
   isCreditsExpired,
 } from '@/lib/supabase';
-import { getPlanSettings, fetchPlanSettingsFromDB, savePlanSettingsToDB, type PlanSettings } from '@/lib/planSettings';
+import {
+  getPlanSettings,
+  fetchPlanSettingsFromDB,
+  savePlanSettingsToDB,
+  type PlanSettings,
+} from '@/lib/planSettings';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -62,6 +67,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
       setIsScrolling(false);
     }, 800);
   };
+
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [signupsAllowed, setSignupsAllowed] = useState(true);
@@ -69,6 +75,7 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   const [toggleBusy, setToggleBusy] = useState(false);
   const [planForm, setPlanForm] = useState<PlanSettings>(getPlanSettings);
   const [planSaved, setPlanSaved] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
   const [platform, setPlatform] = useState<AppPlatformSettings>({
     payments_enabled: false,
     notice_text: '',
@@ -79,21 +86,17 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   const [paymentsBusy, setPaymentsBusy] = useState(false);
   const [noticeBusy, setNoticeBusy] = useState(false);
   const [noticeSaved, setNoticeSaved] = useState(false);
-  const [trial, setTrial] = useState<TrialSettings>({ defaultTrialCredits: 150, validityDays: 15 });
-  const [trialSaved, setTrialSaved] = useState(false);
-  const [trialBusy, setTrialBusy] = useState(false);
   const [manualCredits, setManualCredits] = useState<Record<string, string>>({});
   const [manualDays, setManualDays] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, dbPlan, allowed, plat, tr] = await Promise.all([
+      const [list, dbPlan, allowed, plat] = await Promise.all([
         adminListProfiles(),
         fetchPlanSettingsFromDB(),
         getSignupAllowed(),
         getPlatformSettings(),
-        getTrialSettings(),
       ]);
       setPlanForm(dbPlan);
       setProfiles(list);
@@ -101,7 +104,6 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
       setPlatform(plat);
       setNoticeInput(plat.notice_text);
       setNoticeActive(plat.notice_active);
-      setTrial(tr);
     } catch {
       setProfiles([]);
     } finally {
@@ -115,38 +117,48 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
 
   if (!isOpen) return null;
 
-  const update = async (
-    profile: UserProfile,
-    status: ProfileStatus,
-    credits: number
-  ) => {
+  const update = async (profile: UserProfile, status: ProfileStatus, credits: number) => {
     setBusyId(profile.id);
     const ok = await adminUpdateProfile(profile.id, status, credits);
     if (ok) {
       setProfiles((prev) =>
-        prev.map((p) =>
-          p.id === profile.id
-            ? { ...p, status, credits_remaining: credits }
-            : p
-        )
+        prev.map((p) => (p.id === profile.id ? { ...p, status, credits_remaining: credits } : p))
       );
     }
     setBusyId(null);
   };
 
   const resetUsage = async (profile: UserProfile) => {
-    await update(profile, profile.status, planForm.defaultTrialCredits || 150);
+    await setProfileCredits(
+      profile,
+      planForm.defaultTrialCredits || 150,
+      planForm.validityDays || 15,
+      'FREE',
+      planForm.freeDailyLimit
+    );
   };
 
-  const setProfileCredits = async (profile: UserProfile, credits: number, days: number) => {
+  const setProfileCredits = async (
+    profile: UserProfile,
+    credits: number,
+    days: number,
+    planTier?: PlanTier,
+    dailyLimit?: number
+  ) => {
     setBusyId(profile.id);
-    const ok = await adminSetProfileCredits(profile.id, credits, days);
+    const ok = await adminSetProfileCredits(profile.id, credits, days, planTier, dailyLimit);
     if (ok) {
       const exp = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
       setProfiles((prev) =>
         prev.map((p) =>
           p.id === profile.id
-            ? { ...p, credits_remaining: credits, credits_expires_at: credits >= 9999 ? null : exp }
+            ? {
+                ...p,
+                credits_remaining: credits,
+                credits_expires_at: credits >= 9999 ? null : exp,
+                plan_tier: planTier ?? p.plan_tier,
+                daily_limit: dailyLimit ?? p.daily_limit,
+              }
             : p
         )
       );
@@ -154,13 +166,23 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     setBusyId(null);
   };
 
+  const grantPaidPlan = async (profile: UserProfile) => {
+    await setProfileCredits(
+      profile,
+      planForm.paidCredits || 1500,
+      planForm.paidValidityDays || 30,
+      'PAID',
+      planForm.paidDailyLimit
+    );
+  };
+
   const handleManualSet = async (profile: UserProfile) => {
     const creditsStr = manualCredits[profile.id] || '';
-    const daysStr = manualDays[profile.id] || '15';
+    const daysStr = manualDays[profile.id] || String(planForm.paidValidityDays || 30);
     const credits = parseInt(creditsStr, 10);
     const days = parseInt(daysStr, 10);
     if (isNaN(credits) || credits < 0) return;
-    await setProfileCredits(profile, credits, isNaN(days) || days < 0 ? 15 : days);
+    await setProfileCredits(profile, credits, isNaN(days) || days < 0 ? 30 : days);
   };
 
   const toggleSignups = async () => {
@@ -172,13 +194,12 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   };
 
   const handleSavePlan = async () => {
-  setTrialBusy(true);
-  await savePlanSettingsToDB(planForm);
-  setTrial({ defaultTrialCredits: planForm.defaultTrialCredits, validityDays: planForm.validityDays });
-  setTrialBusy(false);
-  setPlanSaved(true);
-  setTimeout(() => setPlanSaved(false), 2500);
-};
+    setPlanBusy(true);
+    await savePlanSettingsToDB(planForm);
+    setPlanBusy(false);
+    setPlanSaved(true);
+    setTimeout(() => setPlanSaved(false), 2500);
+  };
 
   const togglePayments = async () => {
     setPaymentsBusy(true);
@@ -198,19 +219,17 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
     }
     setNoticeBusy(false);
   };
- 
 
- 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm dark:bg-black/70">
       <div
-  onScroll={handleModalScroll}
-  className={`max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-slate-900/80 dark:backdrop-blur-md dark:border dark:border-slate-800/80 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:transition-colors ${
-    isScrolling
-      ? '[&::-webkit-scrollbar-thumb]:bg-slate-400/60 dark:[&::-webkit-scrollbar-thumb]:bg-white/70'
-      : '[&::-webkit-scrollbar-thumb]:bg-transparent'
-  }`}
->
+        onScroll={handleModalScroll}
+        className={`max-h-[85vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:border dark:border-slate-800/80 dark:bg-slate-900/80 dark:backdrop-blur-md [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:transition-colors [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1 ${
+          isScrolling
+            ? '[&::-webkit-scrollbar-thumb]:bg-slate-400/60 dark:[&::-webkit-scrollbar-thumb]:bg-white/70'
+            : '[&::-webkit-scrollbar-thumb]:bg-transparent'
+        }`}
+      >
         {/* Header */}
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-4 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex items-center gap-3">
@@ -219,7 +238,9 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Admin User Management</h2>
-              <p className="text-xs text-slate-400 dark:text-slate-500">Manage users, approvals, and credits</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                Separate controls for Free Trial users and Paid Plus subscribers
+              </p>
             </div>
           </div>
           <button
@@ -230,86 +251,173 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
           </button>
         </div>
 
-        {/* Subscription & Quota Settings */}
-        <div className="border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-violet-50/40 px-6 py-4 dark:border-slate-800 dark:from-indigo-950/20 dark:to-violet-950/10">
-          <div className="mb-3 flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Subscription & Quota Settings</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <IndianRupee className="h-3 w-3" /> Monthly Price (INR)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={planForm.monthlyPrice}
-                onChange={(e) => setPlanForm((p) => ({ ...p, monthlyPrice: Math.max(0, Number(e.target.value) || 0) }))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
+        {/* Section 1 & 2: Separate Free Trial vs Paid Plus Plan Settings */}
+        <div className="space-y-4 border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-violet-50/40 px-6 py-4 dark:border-slate-800 dark:from-indigo-950/20 dark:to-violet-950/10">
+          {/* Card 1: Free Trial Settings */}
+          <div className="rounded-xl border border-emerald-200/80 bg-white/80 p-4 dark:border-emerald-900/40 dark:bg-slate-900/60">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Gift className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  Free Trial Settings (New Visitors / Free Users)
+                </span>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                FREE TIER
+              </span>
             </div>
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <Gauge className="h-3 w-3" /> Daily File Quota
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={planForm.dailyFileQuota}
-                onChange={(e) => setPlanForm((p) => ({ ...p, dailyFileQuota: Math.max(1, Number(e.target.value) || 1) }))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </div>
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <CreditCard className="h-3 w-3" /> Default Trial Credits
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={planForm.defaultTrialCredits}
-                onChange={(e) => setPlanForm((p) => ({ ...p, defaultTrialCredits: Math.max(0, Number(e.target.value) || 0) }))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </div>
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <RefreshCw className="h-3 w-3" /> Validity Days
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={planForm.validityDays}
-                onChange={(e) => setPlanForm((p) => ({ ...p, validityDays: Math.max(1, Number(e.target.value) || 1) }))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </div>
-            <div className="sm:col-span-2 lg:col-span-4">
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <PencilLine className="h-3 w-3" /> Plan Subtitle
-              </label>
-              <input
-                type="text"
-                value={planForm.subtitle}
-                onChange={(e) => setPlanForm((p) => ({ ...p, subtitle: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <CreditCard className="h-3 w-3" /> Default Trial Credits
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.defaultTrialCredits}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, defaultTrialCredits: Math.max(0, Number(e.target.value) || 0) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <RefreshCw className="h-3 w-3" /> Trial Validity Days
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={planForm.validityDays}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, validityDays: Math.max(1, Number(e.target.value) || 1) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <Gauge className="h-3 w-3" /> Free Daily Limit (0 = No limit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.freeDailyLimit}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, freeDailyLimit: Math.max(0, Number(e.target.value) || 0) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
             </div>
           </div>
-          <div className="mt-3 flex justify-end">
+
+          {/* Card 2: Paid Plus Plan Settings */}
+          <div className="rounded-xl border border-indigo-200/80 bg-white/80 p-4 dark:border-indigo-900/40 dark:bg-slate-900/60">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Crown className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  Paid Plus Plan Settings (Razorpay Subscribers)
+                </span>
+              </div>
+              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+                PAID TIER
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <IndianRupee className="h-3 w-3" /> Plan Price (INR)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.monthlyPrice}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, monthlyPrice: Math.max(0, Number(e.target.value) || 0) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <CreditCard className="h-3 w-3" /> Paid Plan Credits
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={planForm.paidCredits}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, paidCredits: Math.max(1, Number(e.target.value) || 1) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <RefreshCw className="h-3 w-3" /> Paid Validity Days
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={planForm.paidValidityDays}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, paidValidityDays: Math.max(1, Number(e.target.value) || 1) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <Gauge className="h-3 w-3" /> Paid Daily Limit (0 = No limit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.paidDailyLimit}
+                  onChange={(e) =>
+                    setPlanForm((p) => ({ ...p, paidDailyLimit: Math.max(0, Number(e.target.value) || 0) }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <PencilLine className="h-3 w-3" /> Paid Plan Subtitle
+                </label>
+                <input
+                  type="text"
+                  value={planForm.subtitle}
+                  onChange={(e) => setPlanForm((p) => ({ ...p, subtitle: e.target.value }))}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
             <button
               onClick={handleSavePlan}
-              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 ${
+              disabled={planBusy}
+              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 disabled:opacity-60 ${
                 planSaved
                   ? 'bg-green-500 text-white'
                   : 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 hover:shadow-md'
               }`}
             >
-              {planSaved ? (
-                <><CheckCircle2 className="h-4 w-4" /> Saved!</>
+              {planBusy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Saving...
+                </>
+              ) : planSaved ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4" /> Saved!
+                </>
               ) : (
-                <><Save className="h-4 w-4" /> Save Settings</>
+                <>
+                  <Save className="h-4 w-4" /> Save All Plan Settings
+                </>
               )}
             </button>
           </div>
@@ -329,7 +437,9 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
               <div>
                 <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">Enable Razorpay Payments</div>
                 <div className="text-xs text-slate-400 dark:text-slate-500">
-                  {platform.payments_enabled ? 'Checkout is live — visitors can subscribe.' : 'Payments hidden — site shows a free beta badge.'}
+                  {platform.payments_enabled
+                    ? 'Checkout is live — visitors can subscribe.'
+                    : 'Payments hidden — site shows a free beta badge.'}
                 </div>
               </div>
             </div>
@@ -345,7 +455,11 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
               ) : (
                 <ToggleLeft className="h-7 w-7 text-slate-400 dark:text-slate-600" />
               )}
-              <span className={platform.payments_enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-500 dark:text-slate-500'}>
+              <span
+                className={
+                  platform.payments_enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-500 dark:text-slate-500'
+                }
+              >
                 {platform.payments_enabled ? 'ON' : 'OFF'}
               </span>
             </button>
@@ -357,8 +471,12 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
               <div className="flex items-center gap-2.5">
                 <Megaphone className="h-4 w-4 text-amber-500 dark:text-amber-400" />
                 <div>
-                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">System Notice (Broadcast Banner)</div>
-                  <div className="text-xs text-slate-400 dark:text-slate-500">Shown as a dismissible banner across all pages when active.</div>
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    System Notice (Broadcast Banner)
+                  </div>
+                  <div className="text-xs text-slate-400 dark:text-slate-500">
+                    Shown as a dismissible banner across all pages when active.
+                  </div>
                 </div>
               </div>
               <button
@@ -393,11 +511,17 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                 }`}
               >
                 {noticeBusy ? (
-                  <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Saving…
+                  </>
                 ) : noticeSaved ? (
-                  <><CheckCircle2 className="h-4 w-4" /> Saved!</>
+                  <>
+                    <CheckCircle2 className="h-4 w-4" /> Saved!
+                  </>
                 ) : (
-                  <><Save className="h-4 w-4" /> Save Notice</>
+                  <>
+                    <Save className="h-4 w-4" /> Save Notice
+                  </>
                 )}
               </button>
             </div>
@@ -443,41 +567,66 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
                 <tr className="border-b border-slate-200 dark:border-slate-800">
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Email</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Created</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Status</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Credits</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Role</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Actions</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Email
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Tier
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Status
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Credits & Daily Cap
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {profiles.map((p) => (
-                  <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50/50 dark:border-slate-800 dark:hover:bg-slate-800/30">
+                  <tr
+                    key={p.id}
+                    className="border-b border-slate-100 hover:bg-slate-50/50 dark:border-slate-800 dark:hover:bg-slate-800/30"
+                  >
                     <td className="px-4 py-3 text-sm font-medium text-slate-700 dark:text-slate-200">
                       <div className="flex items-center gap-2">
-                        <span className="truncate max-w-[200px]">{p.email}</span>
+                        <span className="max-w-[190px] truncate">{p.email}</span>
                         {p.role === 'ADMIN' && (
                           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white dark:bg-slate-600">
                             Admin
                           </span>
                         )}
                       </div>
+                      <div className="text-[11px] text-slate-400">
+                        Joined {new Date(p.created_at).toLocaleDateString()}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                      {new Date(p.created_at).toLocaleDateString()}
+                    <td className="px-4 py-3">
+                      {p.plan_tier === 'PAID' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+                          <Crown className="h-3 w-3" /> PAID
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                          FREE
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={p.status} />
                     </td>
                     <td className="px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
                       {isCreditsExpired(p.credits_expires_at) ? (
-                        <span className="text-red-600 dark:text-red-400">{creditsDisplay(p.credits_remaining, p.credits_expires_at)}</span>
+                        <span className="text-red-600 dark:text-red-400">
+                          {creditsDisplay(p.credits_remaining, p.credits_expires_at)}
+                        </span>
                       ) : (
                         creditsDisplay(p.credits_remaining, p.credits_expires_at)
                       )}
+                      <div className="text-[11px] font-normal text-slate-400">{dailyUsageDisplay(p)}</div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{p.role}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         {busyId === p.id ? (
@@ -504,15 +653,14 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                                 Block
                               </button>
                             )}
-                            {p.status === 'ACTIVE' && (
-                              <button
-                                onClick={() => update(p, 'ACTIVE', p.credits_remaining)}
-                                className="flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                              >
-                                <RefreshCw className="h-3 w-3" />
-                                Reset
-                              </button>
-                            )}
+                            <button
+                              onClick={() => grantPaidPlan(p)}
+                              className="flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+                              title={`Grant Paid Plan (${planForm.paidCredits} credits, ${planForm.paidValidityDays} days)`}
+                            >
+                              <Crown className="h-3 w-3" />
+                              Grant Paid
+                            </button>
                             <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
                               {CREDIT_OPTIONS.map((opt) => (
                                 <button
@@ -535,14 +683,16 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                                 min={0}
                                 placeholder="Credits"
                                 value={manualCredits[p.id] || ''}
-                                onChange={(e) => setManualCredits((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                onChange={(e) =>
+                                  setManualCredits((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                }
                                 className="w-[60px] rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200"
                               />
                               <input
                                 type="number"
                                 min={0}
                                 placeholder="Days"
-                                value={manualDays[p.id] ?? '15'}
+                                value={manualDays[p.id] ?? String(planForm.paidValidityDays || 30)}
                                 onChange={(e) => setManualDays((prev) => ({ ...prev, [p.id]: e.target.value }))}
                                 className="w-[50px] rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200"
                               />
@@ -557,10 +707,10 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
                             <button
                               onClick={() => resetUsage(p)}
                               className="flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-400 dark:hover:bg-amber-900/40"
-                              title={`Reset credits to ${planForm.defaultTrialCredits || 150}`}
+                              title={`Reset to Free Trial (${planForm.defaultTrialCredits} credits, ${planForm.validityDays} days)`}
                             >
                               <RefreshCw className="h-3 w-3" />
-                              Reset Usage
+                              Reset Free
                             </button>
                           </>
                         )}
@@ -584,9 +734,5 @@ function StatusBadge({ status }: { status: ProfileStatus }) {
     BLOCKED: { label: 'Blocked', cls: 'bg-red-100 text-red-700' },
   };
   const cfg = map[status];
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cfg.cls}`}>
-      {cfg.label}
-    </span>
-  );
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cfg.cls}`}>{cfg.label}</span>;
 }
