@@ -142,6 +142,13 @@ export default function App() {
 
   const isAdminUser = isAdminEmail(user?.email) || profile?.role === 'ADMIN';
 
+  const isActivePlusUser =
+    !isAdminUser &&
+    profile?.plan_tier === 'PAID' &&
+    profile?.status === 'ACTIVE' &&
+    profile.credits_remaining > 0 &&
+    !isCreditsExpired(profile.credits_expires_at);
+
   const canProcess = (): boolean => {
     if (!authReady) return false;
     if (!user) return false;
@@ -364,14 +371,25 @@ export default function App() {
 
           {/* Right: Actions */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            <button
-              onClick={() => setPricingOpen(true)}
-              className="dp-shimmer-btn flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/20 transition-all duration-200 hover:scale-[1.04] hover:shadow-lg hover:shadow-indigo-500/30 active:scale-95 sm:px-4"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span className="hidden sm:inline">Upgrade to Plus</span>
-              <span className="sm:hidden">Plus</span>
-            </button>
+            {isActivePlusUser ? (
+              <button
+                onClick={() => setPricingOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-amber-300/70 bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-sm font-bold text-white shadow-md shadow-amber-500/20 transition-all duration-200 hover:scale-[1.03] active:scale-95 sm:px-4"
+                title="Active DocuPlus Plus Subscription"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Plus</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => setPricingOpen(true)}
+                className="dp-shimmer-btn flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/20 transition-all duration-200 hover:scale-[1.04] hover:shadow-lg hover:shadow-indigo-500/30 active:scale-95 sm:px-4"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span className="hidden sm:inline">Upgrade to Plus</span>
+                <span className="sm:hidden">Plus</span>
+              </button>
+            )}
 
             <ThemeToggle theme={theme} setTheme={setTheme} />
 
@@ -456,7 +474,7 @@ export default function App() {
                     }}
                     className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-indigo-600 transition-colors hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-900/20"
                   >
-                    <Sparkles className="h-4 w-4" /> Upgrade to Plus
+                    <Sparkles className="h-4 w-4" /> {isActivePlusUser ? 'Plus Plan Active' : 'Upgrade to Plus'}
                   </button>
                   {user?.is_anonymous && (
                     <button
@@ -565,6 +583,8 @@ export default function App() {
         userPlan={planSettings}
         paymentsEnabled={platform.payments_enabled}
         userEmail={user.email}
+        isAlreadyPlus={isActivePlusUser}
+        expiresAt={profile?.credits_expires_at}
         onPaymentSuccess={refreshProfile}
       />
       <LegalFooter onOpenPrivacy={() => setLegalModal('privacy')} onOpenTerms={() => setLegalModal('terms')} />
