@@ -27,6 +27,8 @@ interface PricingModalProps {
   userPlan: PlanSettings;
   paymentsEnabled?: boolean;
   userEmail?: string | null;
+  isAlreadyPlus?: boolean;
+  expiresAt?: string | null;
   onPaymentSuccess?: () => Promise<void> | void;
 }
 
@@ -48,6 +50,8 @@ export default function PricingModal({
   userPlan,
   paymentsEnabled = false,
   userEmail,
+  isAlreadyPlus = false,
+  expiresAt = null,
   onPaymentSuccess,
 }: PricingModalProps) {
   const [activePlan, setActivePlan] = useState<PlanSettings>(userPlan);
@@ -321,7 +325,9 @@ export default function PricingModal({
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
             <Sparkles className="h-7 w-7 text-white" />
           </div>
-          <h2 className="mt-4 text-xl font-bold text-white">Upgrade to Plus</h2>
+          <h2 className="mt-4 text-xl font-bold text-white">
+            {isAlreadyPlus ? 'DocuPlus Plus Active' : 'Upgrade to Plus'}
+          </h2>
           <p className="mt-1 text-sm text-white/80">{activePlan.subtitle}</p>
         </div>
 
@@ -358,7 +364,24 @@ export default function PricingModal({
 
         {/* CTA */}
         <div className="px-6 pb-6">
-          {paymentsEnabled ? (
+          {isAlreadyPlus ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-center dark:border-amber-900/50 dark:bg-amber-900/20">
+              <div className="flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                <Crown className="h-3.5 w-3.5" /> Plus Membership Active
+              </div>
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                Your Plus plan is already active
+                {expiresAt
+                  ? ` until ${new Date(expiresAt).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}`
+                  : ''}
+                . You can renew once your current validity ends.
+              </p>
+            </div>
+          ) : paymentsEnabled ? (
             <button
               onClick={handleSubscribe}
               disabled={processing}
