@@ -25,7 +25,7 @@ import PricingModal from '@/components/PricingModal';
 import DocuPulseLogo, { DocuPulseIcon } from '@/components/DocuPulseLogo';
 import ThemeToggle from '@/components/ThemeToggle';
 import { useTheme } from '@/hooks/useTheme';
-import { getPlanSettings, type PlanSettings } from '@/lib/planSettings';
+import { getPlanSettings, fetchPlanSettingsFromDB, type PlanSettings } from '@/lib/planSettings';
 import { useProcessingLock, type ActiveTaskLocation } from '@/lib/processingLock';
 import ProcessingBanner from '@/components/ProcessingBanner';
 
@@ -60,6 +60,7 @@ export default function App() {
     getPlatformSettings().then((s) => {
       if (active) setPlatform(s);
     });
+    fetchPlanSettingsFromDB().then((ps) => { if (active) setPlanSettings(ps); });
     const channel = supabase
       .channel('app_settings_changes')
       .on(
@@ -447,7 +448,14 @@ export default function App() {
       )}
 
       {isAdminUser && <AdminDashboard isOpen={adminOpen} onClose={() => setAdminOpen(false)} />}
-      <PricingModal isOpen={pricingOpen} onClose={() => setPricingOpen(false)} userPlan={planSettings} paymentsEnabled={platform.payments_enabled} />
+      <PricingModal
+  isOpen={pricingOpen}
+  onClose={() => setPricingOpen(false)}
+  userPlan={planSettings}
+  paymentsEnabled={platform.payments_enabled}
+  userEmail={user.email}
+  onPaymentSuccess={refreshProfile}
+/>
       <LegalFooter onOpenPrivacy={() => setLegalModal('privacy')} onOpenTerms={() => setLegalModal('terms')} />
       {legalModal && (
         <LegalModal type={legalModal} onClose={() => setLegalModal(null)} />
