@@ -80,20 +80,19 @@ export default function PricingModal({
 
   if (!isOpen) return null;
 
-  const totalCredits =
-    activePlan.dailyFileQuota >= 9999
-      ? 'Unlimited'
-      : `${activePlan.dailyFileQuota * activePlan.validityDays} total credits`;
+  const creditHeadline =
+    activePlan.paidCredits >= 9999
+      ? 'Unlimited document credits'
+      : `${activePlan.paidCredits} total document credits`;
+
+  const dailyCapText =
+    activePlan.paidDailyLimit > 0
+      ? `Up to ${activePlan.paidDailyLimit} files / day`
+      : 'No daily file limit — process anytime';
 
   const features = [
-    {
-      icon: Zap,
-      text: `${activePlan.dailyFileQuota} files / day (${totalCredits})`,
-    },
-    {
-      icon: Calendar,
-      text: `Full account access for ${activePlan.validityDays} days`,
-    },
+    { icon: Zap, text: `${creditHeadline} (${dailyCapText})` },
+    { icon: Calendar, text: `Full account access for ${activePlan.paidValidityDays} days` },
     { icon: Crown, text: 'Instant AI OCR & legal drafting' },
     { icon: FileText, text: 'Court templates designed to save your hours' },
     { icon: ShieldCheck, text: 'No watermarks on generated documents' },
@@ -113,6 +112,10 @@ export default function PricingModal({
       month: 'short',
       year: 'numeric',
     });
+    const quotaLabel =
+      inv.daily_quota > 0
+        ? `${inv.credits_granted} Credits (${inv.daily_quota}/day)`
+        : `${inv.credits_granted} Credits (No daily limit)`;
 
     win.document.write(`
       <!doctype html>
@@ -153,14 +156,14 @@ export default function PricingModal({
           <thead>
             <tr>
               <th>Description</th>
-              <th>Quota & Credits</th>
+              <th>Credits & Quota</th>
               <th>Amount (INR)</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td>DocuPlus Plus Subscription (${inv.validity_days} Days)</td>
-              <td>${inv.daily_quota} files/day (${inv.credits_granted} Credits)</td>
+              <td>${quotaLabel}</td>
               <td>₹${Number(inv.amount_inr).toFixed(2)}</td>
             </tr>
           </tbody>
@@ -196,7 +199,7 @@ export default function PricingModal({
         amount: Math.round(amountInRupees * 100),
         currency: 'INR',
         name: 'instantdoc.in',
-        description: `DocuPlus Plus — ${latestPlan.dailyFileQuota} files/day (${latestPlan.validityDays} Days)`,
+        description: `DocuPlus Plus — ${latestPlan.paidCredits} Credits (${latestPlan.paidValidityDays} Days)`,
         prefill: {
           email: userEmail || '',
         },
@@ -269,7 +272,7 @@ export default function PricingModal({
               <div className="flex justify-between py-1">
                 <span className="text-slate-500 dark:text-slate-400">Credits Added</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-100">
-                  {invoice.credits_granted} ({invoice.daily_quota}/day)
+                  {invoice.credits_granted} ({invoice.daily_quota > 0 ? `${invoice.daily_quota}/day` : 'No daily cap'})
                 </span>
               </div>
               <div className="flex justify-between py-1">
@@ -330,7 +333,7 @@ export default function PricingModal({
               {activePlan.monthlyPrice}
             </span>
             <span className="mb-1.5 text-sm font-medium text-slate-500 dark:text-slate-400">
-              /{activePlan.validityDays} days
+              /{activePlan.paidValidityDays} days
             </span>
           </div>
         </div>
@@ -345,9 +348,7 @@ export default function PricingModal({
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900/40">
                     <Icon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                   </div>
-                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    {feature.text}
-                  </span>
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{feature.text}</span>
                   <Check className="ml-auto h-4 w-4 shrink-0 text-green-500" />
                 </div>
               );
