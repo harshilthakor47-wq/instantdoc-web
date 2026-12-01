@@ -37,7 +37,7 @@ import {
   creditsDisplay,
   isCreditsExpired,
 } from '@/lib/supabase';
-import { getPlanSettings, savePlanSettings, type PlanSettings } from '@/lib/planSettings';
+import { getPlanSettings, fetchPlanSettingsFromDB, savePlanSettingsToDB, type PlanSettings } from '@/lib/planSettings';
 
 interface AdminDashboardProps {
   isOpen: boolean;
