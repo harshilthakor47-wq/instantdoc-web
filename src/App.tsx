@@ -189,12 +189,16 @@ export default function App() {
     }
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
+ const handleLogout = async () => {
     setProfileOpen(false);
     setProfile(null);
+    setUser(null);
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // ignore network errors on sign out
+    }
   };
-
   const openAuth = (m: 'login' | 'signup') => {
     setAuthModalMode(m);
     setAuthModalOpen(true);
