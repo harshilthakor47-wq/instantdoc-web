@@ -331,36 +331,42 @@ function getOrCreateGuestDeviceId(): string {
   }
 }
 
-export async function ensureGuestSession() {
+export async function ensureGuestSession(forceNew = false) {
   const { data: { session } } = await supabase.auth.getSession();
   if (session) return session;
 
   const deviceId = getOrCreateGuestDeviceId();
 
-  const { data: ipStatus } = await supabase.rpc('get_existing_guest_login', {
-    p_device_id: deviceId || null,
-  });
+  if (!forceNew) {
+    try {
+      const { data: ipStatus } = await supabase.rpc('get_existing_guest_login', {
+        p_device_id: deviceId || null,
+      });
 
-  if (ipStatus?.status === 'upgraded') {
-    return null;
-  }
-
-  if (ipStatus?.status === 'guest' && ipStatus?.email && ipStatus?.password) {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: ipStatus.email,
-      password: ipStatus.password,
-    });
-    if (!error && data?.session) {
-      return data.session;
+      if (ipStatus?.status === 'guest' && ipStatus?.email && ipStatus?.password) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: ipStatus.email,
+          password: ipStatus.password,
+        });
+        if (!error && data?.session) {
+          return data.session;
+        }
+      }
+    } catch {
+      // fall through to anonymous sign-in
     }
   }
 
   const { data, error } = await supabase.auth.signInAnonymously();
   if (!error && data?.session) {
-    await supabase.rpc('register_guest_ip', {
-      p_user_id: data.session.user.id,
-      p_device_id: deviceId || null,
-    });
+    try {
+      await supabase.rpc('register_guest_ip', {
+        p_user_id: data.session.user.id,
+        p_device_id: deviceId || null,
+      });
+    } catch {
+      // ignore IP registration errors
+    }
     return data.session;
   }
   return null;
