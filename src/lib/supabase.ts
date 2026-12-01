@@ -264,14 +264,6 @@ export async function adminSetProfileCredits(
   return !error;
 }
 
-  if (planTier !== undefined || dailyLimit !== undefined) {
-    const patch: Record<string, unknown> = {};
-    if (planTier !== undefined) patch.plan_tier = planTier;
-    if (dailyLimit !== undefined) patch.daily_limit = Math.max(0, Math.floor(dailyLimit));
-    await supabase.from('profiles').update(patch).eq('id', id);
-  }
-  return true;
-}
 
 export async function adminSetSignupSetting(allow: boolean): Promise<boolean> {
   const { error } = await supabase
