@@ -118,6 +118,7 @@ export async function fetchPlanSettingsFromDB(): Promise<PlanSettings> {
 export async function savePlanSettingsToDB(settings: PlanSettings): Promise<boolean> {
   savePlanSettings(settings);
   const paidDaily = Math.max(0, Math.floor(settings.paidDailyLimit) || 0);
+  const freeDaily = Math.max(0, Math.floor(settings.freeDailyLimit) || 0);
   const { error } = await supabase
     .from('app_settings')
     .update({
@@ -129,10 +130,14 @@ export async function savePlanSettingsToDB(settings: PlanSettings): Promise<bool
       plan_subtitle: settings.subtitle,
       default_trial_credits: Math.max(0, Math.floor(settings.defaultTrialCredits) || 0),
       validity_days: Math.max(1, Math.floor(settings.validityDays) || 1),
-      free_daily_limit: Math.max(0, Math.floor(settings.freeDailyLimit) || 0),
+      free_daily_limit: freeDaily,
       updated_at: new Date().toISOString(),
     })
     .eq('id', 1);
+
+  if (!error) {
+    await supabase.rpc('admin_sync_free_daily_limit', { p_limit: freeDaily });
+  }
   return !error;
 }
 
