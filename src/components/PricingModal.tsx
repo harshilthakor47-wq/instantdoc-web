@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Printer,
   Calendar,
+  Lock,
+  Mail,
 } from 'lucide-react';
 import {
   fetchPlanSettingsFromDB,
@@ -19,7 +21,7 @@ import {
   RAZORPAY_KEY_ID,
   type PlanSettings,
 } from '@/lib/planSettings';
-import { supabase } from '@/lib/supabase';
+import { supabase, linkOrSignInWithGoogle } from '@/lib/supabase';
 
 interface PricingModalProps {
   isOpen: boolean;
@@ -27,8 +29,10 @@ interface PricingModalProps {
   userPlan: PlanSettings;
   paymentsEnabled?: boolean;
   userEmail?: string | null;
+  isGuest?: boolean;
   isAlreadyPlus?: boolean;
   expiresAt?: string | null;
+  onRequireAuth?: () => void;
   onPaymentSuccess?: () => Promise<void> | void;
 }
 
@@ -50,12 +54,15 @@ export default function PricingModal({
   userPlan,
   paymentsEnabled = false,
   userEmail,
+  isGuest = false,
   isAlreadyPlus = false,
   expiresAt = null,
+  onRequireAuth,
   onPaymentSuccess,
 }: PricingModalProps) {
   const [activePlan, setActivePlan] = useState<PlanSettings>(userPlan);
   const [processing, setProcessing] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<PaymentInvoice | null>(null);
 
@@ -66,6 +73,7 @@ export default function PricingModal({
   useEffect(() => {
     if (!isOpen) {
       setProcessing(false);
+      setLinkingGoogle(false);
       setToast(null);
       setInvoice(null);
       return;
@@ -76,11 +84,11 @@ export default function PricingModal({
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !processing) onClose();
+      if (e.key === 'Escape' && !processing && !linkingGoogle) onClose();
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [isOpen, processing, onClose]);
+  }, [isOpen, processing, linkingGoogle, onClose]);
 
   if (!isOpen) return null;
 
@@ -105,6 +113,20 @@ export default function PricingModal({
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
+  };
+
+  const handleGoogleLinkBeforePay = async () => {
+    setLinkingGoogle(true);
+    try {
+      const { error } = await linkOrSignInWithGoogle();
+      if (error) {
+        showToast(error.message || 'Could not link Google account. Please sign in with email.');
+        setLinkingGoogle(false);
+      }
+    } catch {
+      showToast('Could not connect to Google. Please try email login.');
+      setLinkingGoogle(false);
+    }
   };
 
   const handlePrintInvoice = (inv: PaymentInvoice) => {
@@ -184,6 +206,11 @@ export default function PricingModal({
   };
 
   const handleSubscribe = async () => {
+    if (isGuest || !userEmail) {
+      showToast('Please sign in with Google or Email first so your plan is saved permanently.');
+      return;
+    }
+
     setProcessing(true);
     try {
       const latestPlan = await fetchPlanSettingsFromDB();
@@ -317,7 +344,7 @@ export default function PricingModal({
         <div className="relative overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 px-6 py-8 text-center">
           <div className="pointer-events-none absolute -top-8 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-white/10 blur-2xl" />
           <button
-            onClick={() => !processing && onClose()}
+            onClick={() => !processing && !linkingGoogle && onClose()}
             className="absolute right-3 top-3 rounded-lg p-1.5 text-white/70 transition-colors hover:bg-white/20 hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -381,7 +408,48 @@ export default function PricingModal({
                 . You can renew once your current validity ends.
               </p>
             </div>
-          ) : paymentsEnabled ? (
+          ) : !paymentsEnabled ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-4 text-center dark:border-green-900/50 dark:bg-green-900/20">
+              <div className="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                <Gift className="h-3.5 w-3.5" /> 15-Day Free Beta
+              </div>
+              <p className="text-sm font-medium text-green-800 dark:text-green-200">
+                Payments are temporarily disabled. Enjoy free access during the beta period.
+              </p>
+            </div>
+          ) : isGuest || !userEmail ? (
+            <div className="space-y-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-center dark:border-indigo-900/50 dark:bg-indigo-950/30">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+                <Lock className="h-3.5 w-3.5" /> Sign In Required Before Payment
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Guest accounts are tied to this browser only. Link Google or Email so you never lose your Plus
+                subscription across devices or tabs.
+              </p>
+              <button
+                onClick={handleGoogleLinkBeforePay}
+                disabled={linkingGoogle}
+                className="dp-shimmer-btn flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-bold text-white shadow-md transition-all hover:scale-[1.01] disabled:opacity-60"
+              >
+                {linkingGoogle ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Connecting Google...
+                  </>
+                ) : (
+                  'Continue with Google to Subscribe'
+                )}
+              </button>
+              {onRequireAuth && (
+                <button
+                  onClick={onRequireAuth}
+                  disabled={linkingGoogle}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <Mail className="h-3.5 w-3.5" /> Sign in / Register with Email
+                </button>
+              )}
+            </div>
+          ) : (
             <button
               onClick={handleSubscribe}
               disabled={processing}
@@ -395,15 +463,6 @@ export default function PricingModal({
                 `Pay ₹${activePlan.monthlyPrice} & Unlock Now`
               )}
             </button>
-          ) : (
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-4 text-center dark:border-green-900/50 dark:bg-green-900/20">
-              <div className="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-green-700 dark:bg-green-900/40 dark:text-green-300">
-                <Gift className="h-3.5 w-3.5" /> 15-Day Free Beta
-              </div>
-              <p className="text-sm font-medium text-green-800 dark:text-green-200">
-                Payments are temporarily disabled. Enjoy free access during the beta period.
-              </p>
-            </div>
           )}
         </div>
 
