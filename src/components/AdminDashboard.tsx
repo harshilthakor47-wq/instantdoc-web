@@ -88,23 +88,20 @@ export default function AdminDashboard({ isOpen, onClose }: AdminDashboardProps)
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, allowed, plat, tr] = await Promise.all([
+      const [list, dbPlan, allowed, plat, tr] = await Promise.all([
         adminListProfiles(),
+        fetchPlanSettingsFromDB(),
         getSignupAllowed(),
         getPlatformSettings(),
         getTrialSettings(),
       ]);
+      setPlanForm(dbPlan);
       setProfiles(list);
       setSignupsAllowed(allowed);
       setPlatform(plat);
       setNoticeInput(plat.notice_text);
       setNoticeActive(plat.notice_active);
       setTrial(tr);
-      setPlanForm((p) => ({
-        ...p,
-        defaultTrialCredits: tr.defaultTrialCredits,
-        validityDays: tr.validityDays,
-      }));
     } catch {
       setProfiles([]);
     } finally {
