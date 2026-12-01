@@ -258,8 +258,11 @@ export async function adminSetProfileCredits(
     p_id: id,
     p_credits: Math.max(0, Math.floor(credits)),
     p_days: Math.max(0, Math.floor(days)),
+    p_plan_tier: planTier ?? null,
+    p_daily_limit: dailyLimit !== undefined ? Math.max(0, Math.floor(dailyLimit)) : null,
   });
-  if (error) return false;
+  return !error;
+}
 
   if (planTier !== undefined || dailyLimit !== undefined) {
     const patch: Record<string, unknown> = {};
