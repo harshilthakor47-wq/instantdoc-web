@@ -577,14 +577,19 @@ export default function App() {
       )}
 
       {isAdminUser && <AdminDashboard isOpen={adminOpen} onClose={() => setAdminOpen(false)} />}
-      <PricingModal
+    <PricingModal
         isOpen={pricingOpen}
         onClose={() => setPricingOpen(false)}
         userPlan={planSettings}
         paymentsEnabled={platform.payments_enabled}
         userEmail={user.email}
+        isGuest={Boolean(user.is_anonymous)}
         isAlreadyPlus={isActivePlusUser}
         expiresAt={profile?.credits_expires_at}
+        onRequireAuth={() => {
+          setPricingOpen(false);
+          openAuth('signup');
+        }}
         onPaymentSuccess={refreshProfile}
       />
       <LegalFooter onOpenPrivacy={() => setLegalModal('privacy')} onOpenTerms={() => setLegalModal('terms')} />
