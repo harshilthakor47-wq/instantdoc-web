@@ -142,6 +142,10 @@ export default function App() {
 
   const isAdminUser = isAdminEmail(user?.email) || profile?.role === 'ADMIN';
 
+  const isGuestUser = Boolean(
+    user?.is_anonymous || user?.email?.toLowerCase().endsWith('@guest.local')
+  );
+
   const isActivePlusUser =
     !isAdminUser &&
     profile?.plan_tier === 'PAID' &&
@@ -189,7 +193,7 @@ export default function App() {
     }
   };
 
-const handleLogout = async () => {
+  const handleLogout = async () => {
     setProfileOpen(false);
     setProfile(null);
     setUser(null);
@@ -202,6 +206,7 @@ const handleLogout = async () => {
       // ignore sign-out errors
     }
   };
+
   const openAuth = (m: 'login' | 'signup') => {
     setAuthModalMode(m);
     setAuthModalOpen(true);
@@ -284,10 +289,10 @@ const handleLogout = async () => {
               >
                 Sign up
               </button>
-            <button
+              <button
                 type="button"
                 onClick={async () => {
-                  const session = await ensureGuestSession(true);
+                  const session = await ensureGuestSession();
                   if (session?.user) {
                     setUser(session.user);
                   } else {
@@ -487,7 +492,7 @@ const handleLogout = async () => {
                   >
                     <Sparkles className="h-4 w-4" /> {isActivePlusUser ? 'Plus Plan Active' : 'Upgrade to Plus'}
                   </button>
-                  {user?.is_anonymous && (
+                  {isGuestUser && (
                     <button
                       onClick={async () => {
                         setProfileOpen(false);
@@ -588,13 +593,13 @@ const handleLogout = async () => {
       )}
 
       {isAdminUser && <AdminDashboard isOpen={adminOpen} onClose={() => setAdminOpen(false)} />}
-    <PricingModal
+      <PricingModal
         isOpen={pricingOpen}
         onClose={() => setPricingOpen(false)}
         userPlan={planSettings}
         paymentsEnabled={platform.payments_enabled}
         userEmail={user.email}
-        isGuest={Boolean(user.is_anonymous)}
+        isGuest={isGuestUser}
         isAlreadyPlus={isActivePlusUser}
         expiresAt={profile?.credits_expires_at}
         onRequireAuth={() => {
