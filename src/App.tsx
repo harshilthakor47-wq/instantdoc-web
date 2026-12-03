@@ -25,7 +25,6 @@ import {
   getPlatformSettings,
   AppPlatformSettings,
   ensureGuestSession,
-  linkOrSignInWithGoogle,
 } from '@/lib/supabase';
 import AuthModal from '@/components/AuthModal';
 import AdvocateOCR from '@/components/AdvocateOCR';
@@ -107,7 +106,7 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       (async () => {
         setUser(session?.user ?? null);
-        if (session?.user) {
+        if (session?.user && !session.user.is_anonymous && !session.user.email?.toLowerCase().endsWith('@guest.local')) {
           setAuthModalOpen(false);
         }
       })();
@@ -494,9 +493,9 @@ export default function App() {
                   </button>
                   {isGuestUser && (
                     <button
-                      onClick={async () => {
+                      onClick={() => {
                         setProfileOpen(false);
-                        await linkOrSignInWithGoogle();
+                        openAuth('login');
                       }}
                       className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20"
                     >
@@ -606,8 +605,13 @@ export default function App() {
           setPricingOpen(false);
           openAuth('signup');
         }}
+        onOpenGoogleAuth={() => {
+          setPricingOpen(false);
+          openAuth('login');
+        }}
         onPaymentSuccess={refreshProfile}
       />
+      <AuthModal isOpen={authModalOpen} initialMode={authModalMode} onClose={() => setAuthModalOpen(false)} />
       <LegalFooter onOpenPrivacy={() => setLegalModal('privacy')} onOpenTerms={() => setLegalModal('terms')} />
       {legalModal && <LegalModal type={legalModal} onClose={() => setLegalModal(null)} />}
       <ProcessingBanner onNavigate={handleNavigateToActive} />
