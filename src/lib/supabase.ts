@@ -389,8 +389,4 @@ export async function linkOrSignInWithGoogle() {
     options: { redirectTo: window.location.origin },
   });
 }
-  return supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: window.location.origin },
-  });
-}
+ 
