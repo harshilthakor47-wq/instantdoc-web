@@ -33,6 +33,7 @@ interface PricingModalProps {
   isAlreadyPlus?: boolean;
   expiresAt?: string | null;
   onRequireAuth?: () => void;
+  onOpenGoogleAuth?: () => void;
   onPaymentSuccess?: () => Promise<void> | void;
 }
 
@@ -58,6 +59,7 @@ export default function PricingModal({
   isAlreadyPlus = false,
   expiresAt = null,
   onRequireAuth,
+  onOpenGoogleAuth,
   onPaymentSuccess,
 }: PricingModalProps) {
   const [activePlan, setActivePlan] = useState<PlanSettings>(userPlan);
@@ -116,6 +118,10 @@ export default function PricingModal({
   };
 
   const handleGoogleLinkBeforePay = async () => {
+    if (onOpenGoogleAuth) {
+      onOpenGoogleAuth();
+      return;
+    }
     setLinkingGoogle(true);
     try {
       const { error } = await linkOrSignInWithGoogle();
