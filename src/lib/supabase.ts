@@ -384,13 +384,11 @@ export async function ensureGuestSession(forceNew = false) {
 }
 
 export async function linkOrSignInWithGoogle() {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user?.is_anonymous) {
-    return supabase.auth.linkIdentity({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-  }
+  return supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin },
+  });
+}
   return supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: window.location.origin },
